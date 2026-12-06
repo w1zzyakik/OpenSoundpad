@@ -1,0 +1,26 @@
+[package]
+name = "opensoundpad"
+version = "0.1.0"
+edition = "2021"
+description = "Open-source Soundpad alternative in Rust"
+license = "MIT"
+repository = "https://github.com/w1zzyakik/OpenSoundpad"
+
+[[bin]]
+name = "OpenSoundpad"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.29"
+cpal = "0.15"
+symphonia = { version = "0.5", features = ["all"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+roxmltree = "0.20"
+rfd = "0.14"
+dirs = "5"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

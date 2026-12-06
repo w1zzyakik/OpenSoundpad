@@ -1,0 +1,7 @@
+/target
+SoundpadOriginal/
+*.spl.bak
+*.log
+/.idea
+/.vscode
+/dist
