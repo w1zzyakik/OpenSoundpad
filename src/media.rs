@@ -15,6 +15,21 @@ use symphonia::core::probe::Hint;
 
 pub const SAMPLE_RATE: u32 = 48_000;
 
+/// Formats offered in file pickers and accepted from web imports.
+pub const EXTENSIONS: &[&str] = &[
+    "mp3", "wav", "flac", "ogg", "opus", "m4a", "aac", "wma", "aiff", "aif", "m4b", "mp4",
+    "mkv", "webm", "mov", "avi", "wmv", "m4v", "ts", "flv", "mp2", "mp1", "ac3", "amr", "spx",
+    "caf", "3gp",
+];
+
+pub fn is_supported_file(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|ext| EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(ext)))
+        .unwrap_or(false)
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct ProbeInfo {
     pub duration_ms: u64,

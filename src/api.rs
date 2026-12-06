@@ -701,6 +701,22 @@ pub fn handle_request(shared: &Arc<Mutex<Shared>>, request: &str) -> String {
             s.dirty = true;
             ok()
         }
+        "DoImportUrl" => {
+            if args.is_empty() {
+                return err("400", "Expects 1 param.");
+            }
+            let link = args[0].trim();
+            let uri = if link.starts_with("http://") || link.starts_with("https://") {
+                format!("soundpad://sound/url/{link}")
+            } else {
+                link.to_string()
+            };
+            if crate::webimport::parse_link(&uri).is_none() {
+                return err("400", "Call has wrong format.");
+            }
+            crate::webimport::handle_uri(shared, &uri);
+            ok()
+        }
         "DoRemoveSelectedEntries" => {
             let remove_disk = args.first().map(|v| parse_bool(v)).unwrap_or(false);
             let mut s = shared.lock().unwrap();

@@ -134,6 +134,7 @@ pub struct Shared {
     pub settings: Settings,
     pub cache: Cache,
     pub mixer: Arc<Mutex<Mixer>>,
+    pub web: Arc<Mutex<crate::webimport::WebImport>>,
     pub dirty: bool,
     pub selected_category: Option<u64>,
     pub selected_sound: Option<u64>,
@@ -152,6 +153,7 @@ impl Shared {
             settings,
             cache: Cache::default(),
             mixer: Arc::new(Mutex::new(mixer)),
+            web: Arc::new(Mutex::new(crate::webimport::WebImport::default())),
             dirty: false,
             selected_category: None,
             selected_sound: None,
@@ -185,14 +187,12 @@ pub enum Line {
     Both,
 }
 
-fn line_capture(line: Line) -> bool {
-    matches!(line, Line::Microphone | Line::Both)
-}
-
 fn mix_into(mixer: &mut Mixer, line: Line, frames: usize, rate: f64, out: &mut [f32]) {
     let step = SAMPLE_RATE as f64 / rate;
     let volume = if mixer.muted { 0.0 } else { mixer.volume };
-    let use_mic = line_capture(line) && mixer.mic_enabled && !mixer.paused;
+    // Only the microphone line carries the live mic; feeding it into a shared
+    // speaker stream would create a feedback loop.
+    let use_mic = line == Line::Microphone && mixer.mic_enabled && !mixer.paused;
     let mut peak = 0f32;
 
     for n in 0..frames {
@@ -363,6 +363,24 @@ pub fn output_device_names() -> Vec<String> {
     host.output_devices()
         .map(|it| it.filter_map(|d| d.name().ok()).collect())
         .unwrap_or_default()
+}
+
+/// First output device that looks like a virtual cable, so sounds can be sent
+/// to voice chat without manual setup.
+pub fn find_virtual_output() -> Option<String> {
+    const NEEDLES: [&str; 7] = [
+        "cable input",
+        "voicemeeter input",
+        "voicemeeter vaio",
+        "virtual audio cable",
+        "virtual cable",
+        "vb-audio",
+        "line 1 (virtual",
+    ];
+    output_device_names().into_iter().find(|name| {
+        let lower = name.to_lowercase();
+        NEEDLES.iter().any(|needle| lower.contains(needle))
+    })
 }
 
 pub fn input_device_names() -> Vec<String> {

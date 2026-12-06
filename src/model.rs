@@ -439,6 +439,12 @@ pub struct Settings {
     pub hotbar_page: usize,
     pub special_hotkeys: HashMap<String, Option<Hotkey>>,
     pub record_seconds_limit: u32,
+    #[serde(default = "default_true")]
+    pub web_import_enabled: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -463,6 +469,7 @@ impl Default for Settings {
             hotbar_page: 0,
             special_hotkeys: HashMap::new(),
             record_seconds_limit: 300,
+            web_import_enabled: true,
         }
     }
 }

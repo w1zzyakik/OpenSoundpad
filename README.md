@@ -9,7 +9,10 @@ in voice chat, with global hotkeys, categories, a hotbar, recording, text-to-spe
 ## Features
 
 - **Play into voice chat** — route sounds to the microphone (virtual cable), the speakers, or both.
+  An installed VB-CABLE / VoiceMeeter is detected automatically on first start.
 - **Live microphone passthrough** with adjustable delay and gain.
+- **Web import** — websites that offer an *Add to Soundpad* button (`soundpad://` links) work with
+  one click: press **Download sounds**, click links on the site, then **Done** adds them all.
 - **Global hotkeys** — no admin rights, no keyboard hook. Press a hotkey in any application.
 - **Categories** — nested tree, search, drag & drop files, reorderable sound list.
 - **Hotbar** — 8 slots × pages, playable from the UI or hotkeys.
@@ -45,7 +48,7 @@ video files and exotic formats. Without FFmpeg the app still plays everything Sy
 ## Sending sounds to voice chat
 
 1. Install a virtual audio cable, for example [VB-CABLE](https://vb-audio.com/Cable/).
-2. In **Settings → Audio**:
+2. In **Settings → Audio** press **Detect virtual cable**, or pick the devices manually:
    - **Speakers** — your headphones.
    - **Microphone output** — the virtual cable input (e.g. `CABLE Input`).
    - **Microphone input** — your real microphone.
@@ -53,6 +56,23 @@ video files and exotic formats. Without FFmpeg the app still plays everything Sy
 
 Enable *Mix live microphone into the virtual mic* if you want your voice and the sounds on the same
 line. *Sound delay on mic* compensates for Bluetooth or processing latency.
+
+## Adding sounds from websites
+
+Soundpad 4.0 lets sites push sounds with a `soundpad://sound/url/<https url>` link. OpenSoundpad
+registers the same `soundpad://` scheme (current user, no admin rights) and understands both forms
+from the Soundpad manual, including the `/internal-sound-id/<id>/` variant.
+
+1. Press **Download sounds** — the download window opens and enters collect mode.
+2. Click the *Add to Soundpad* button on any compatible site. Each link is downloaded into the queue
+   (shown with *queued / downloading / ready*).
+3. Press **Done — add N sound(s)** to put everything into your library, or **Cancel** to discard.
+
+Links clicked while OpenSoundpad is running are forwarded to the running instance; links clicked
+while it is closed start it and are imported immediately. The same is available over the Remote
+Control API as `DoImportUrl("https://…")`. Downloads land in the recordings folder.
+
+The handler can be switched off in **Settings → Web import**.
 
 ## Soundpad Remote Control API
 
@@ -74,7 +94,7 @@ Close Soundpad while OpenSoundpad is running — both cannot own the same pipe.
 |------|-------|
 | Library | `%APPDATA%\OpenSoundpad\library.json` |
 | Settings | `%APPDATA%\OpenSoundpad\settings.json` |
-| Recordings, TTS, normalized and trimmed copies | `%APPDATA%\OpenSoundpad\recordings\` |
+| Recordings, TTS, normalized and trimmed copies, web downloads | `%APPDATA%\OpenSoundpad\recordings\` |
 
 The library is plain JSON, so it is easy to back up, diff or script.
 

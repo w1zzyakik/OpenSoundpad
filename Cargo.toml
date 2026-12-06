@@ -1,6 +1,6 @@
 [package]
 name = "opensoundpad"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Open-source Soundpad alternative in Rust"
 license = "MIT"
@@ -19,6 +19,7 @@ serde_json = "1"
 roxmltree = "0.20"
 rfd = "0.14"
 dirs = "5"
+ureq = "2"
 
 [profile.release]
 opt-level = 3

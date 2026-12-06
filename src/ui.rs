@@ -17,6 +17,7 @@ use crate::model::{
 };
 use crate::spl;
 use crate::util;
+use crate::webimport;
 
 const BG: Color32 = Color32::from_rgb(0x0e, 0x10, 0x15);
 const PANEL: Color32 = Color32::from_rgb(0x15, 0x18, 0x1f);
@@ -88,6 +89,8 @@ pub struct App {
     tts_open: bool,
     tts_text: String,
     export_open: bool,
+    web_open: bool,
+    web_link: String,
     export_format: ExportFormat,
     export_normalize: bool,
     export_job: Option<mpsc::Receiver<Result<ExportResult, String>>>,
@@ -120,6 +123,8 @@ impl App {
             tts_open: false,
             tts_text: String::new(),
             export_open: false,
+            web_open: false,
+            web_link: String::new(),
             export_format: ExportFormat::Opus,
             export_normalize: true,
             export_job: None,
@@ -603,6 +608,39 @@ impl App {
                             if let Some(files) = files {
                                 self.add_paths(files);
                             }
+                        }
+                        let (collecting, queued) = {
+                            let s = self.shared.lock().unwrap();
+                            let w = s.web.lock().unwrap();
+                            (
+                                w.collecting,
+                                w.items
+                                    .iter()
+                                    .filter(|i| matches!(i.status, webimport::Status::Done(_)))
+                                    .count(),
+                            )
+                        };
+                        let label = if collecting {
+                            format!("Downloading… ({queued})")
+                        } else {
+                            "Download sounds".to_string()
+                        };
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(label)
+                                        .color(if collecting { ACCENT2 } else { TEXT }),
+                                )
+                                .fill(CARD)
+                                .rounding(Rounding::same(8.0)),
+                            )
+                            .on_hover_text(
+                                "Accept sounds from websites (“Add to Soundpad” links)",
+                            )
+                            .clicked()
+                        {
+                            self.shared.lock().unwrap().web.lock().unwrap().collecting = true;
+                            self.web_open = true;
                         }
                         ui.menu_button("Export", |ui| {
                             if ui.button("Sound list (.spl)…").clicked() {
@@ -1373,6 +1411,7 @@ impl App {
 
     fn windows(&mut self, ctx: &egui::Context) {
         self.window_settings(ctx);
+        self.window_webimport(ctx);
         self.window_rename_sound(ctx);
         self.window_rename_category(ctx);
         self.window_new_category(ctx);
@@ -1382,6 +1421,131 @@ impl App {
         self.window_trim(ctx);
         self.window_hotkey_overview(ctx);
         self.window_about(ctx);
+    }
+
+    fn window_webimport(&mut self, ctx: &egui::Context) {
+        if !self.web_open {
+            return;
+        }
+        let shared = self.shared.clone();
+        let (items, message) = {
+            let s = shared.lock().unwrap();
+            let w = s.web.lock().unwrap();
+            (w.items.clone(), w.message.clone())
+        };
+        let ready = items
+            .iter()
+            .filter(|i| matches!(i.status, webimport::Status::Done(_)))
+            .count();
+        let mut link = std::mem::take(&mut self.web_link);
+        let mut open = true;
+        let mut add_now = false;
+        let mut cancel = false;
+
+        egui::Window::new("Download sounds")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .default_width(540.0)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label(
+                    RichText::new(
+                        "Click an “Add to Soundpad” button on any website. The link opens \
+                         through the soundpad:// protocol and lands in this queue.",
+                    )
+                    .size(12.0)
+                    .color(MUTED),
+                );
+                ui.add_space(6.0);
+                if items.is_empty() {
+                    ui.label(RichText::new("Nothing downloaded yet.").color(MUTED));
+                }
+                egui::ScrollArea::vertical()
+                    .max_height(220.0)
+                    .show(ui, |ui| {
+                        for item in &items {
+                            let (state, color) = match &item.status {
+                                webimport::Status::Queued => ("queued".to_string(), MUTED),
+                                webimport::Status::Downloading => {
+                                    ("downloading…".to_string(), ACCENT2)
+                                }
+                                webimport::Status::Done(_) => ("ready".to_string(), GREEN),
+                                webimport::Status::Failed(e) => {
+                                    (format!("failed — {e}"), RED)
+                                }
+                            };
+                            ui.horizontal(|ui| {
+                                ui.add_sized(
+                                    [300.0, 18.0],
+                                    egui::Label::new(truncate(&item.name, 44)),
+                                );
+                                ui.label(RichText::new(state).size(11.0).color(color));
+                            })
+                            .response
+                            .on_hover_text(&item.url);
+                        }
+                    });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [330.0, 24.0],
+                        egui::TextEdit::singleline(&mut link)
+                            .hint_text("soundpad://sound/url/https://…"),
+                    );
+                    if ui.button("Add link").clicked() && !link.trim().is_empty() {
+                        webimport::handle_uri(&shared, link.trim());
+                        link.clear();
+                    }
+                });
+                if let Some(text) = &message {
+                    ui.label(RichText::new(text).size(11.0).color(AMBER));
+                }
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(
+                            ready > 0,
+                            egui::Button::new(format!("Done — add {ready} sound(s)")),
+                        )
+                        .clicked()
+                    {
+                        add_now = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                    if ui.button("Open download folder").clicked() {
+                        let _ = std::process::Command::new("explorer")
+                            .arg(util::recordings_dir())
+                            .spawn();
+                    }
+                });
+                if items
+                    .iter()
+                    .any(|i| matches!(i.status, webimport::Status::Failed(_)))
+                {
+                    ui.label(
+                        RichText::new("Failed downloads stay queued until you press Cancel.")
+                            .size(11.0)
+                            .color(MUTED),
+                    );
+                }
+            });
+
+        self.web_link = link;
+        if add_now {
+            let paths = webimport::take_done(&shared);
+            if paths.is_empty() {
+                self.toast("Nothing to add");
+            } else {
+                self.add_paths(paths);
+            }
+            self.web_open = false;
+        } else if cancel || !open {
+            webimport::cancel(&shared);
+            self.web_open = false;
+        }
     }
 
     fn window_settings(&mut self, ctx: &egui::Context) {
@@ -1423,6 +1587,29 @@ impl App {
                             device_combo(ui, "Speakers", &mut st.speakers_device, &self.outputs);
                             device_combo(ui, "Microphone output", &mut st.mic_out_device, &self.outputs);
                             device_combo(ui, "Microphone input", &mut st.mic_in_device, &self.inputs);
+                            if ui.small_button("Detect virtual cable").clicked() {
+                                match audio::find_virtual_output() {
+                                    Some(dev) => {
+                                        st.mic_out_device = Some(dev);
+                                        st.mic_passthrough = true;
+                                    }
+                                    None => self.toast(
+                                        "No virtual cable found — install VB-Cable or VoiceMeeter",
+                                    ),
+                                }
+                            }
+                            if st.mic_out_device.is_none()
+                                || st.mic_out_device == st.speakers_device
+                            {
+                                ui.label(
+                                    RichText::new(
+                                        "No separate microphone output — sounds stay on your \
+                                         speakers and nobody else hears them.",
+                                    )
+                                    .size(11.0)
+                                    .color(AMBER),
+                                );
+                            }
                             ui.label(
                                 RichText::new(
                                     "To send sounds into voice chat, set Microphone output to a virtual cable \
@@ -1535,6 +1722,27 @@ impl App {
                             .size(11.0)
                             .color(MUTED),
                         );
+                    });
+                    egui::CollapsingHeader::new("Web import").show(ui, |ui| {
+                        ui.label(
+                            RichText::new(
+                                "Websites add sounds with one click via soundpad:// links \
+                                 (Soundpad 4.0 protocol). Downloads are saved to the recordings \
+                                 folder and added by the “Download sounds” button.",
+                            )
+                            .size(11.0)
+                            .color(MUTED),
+                        );
+                        if ui
+                            .checkbox(
+                                &mut st.web_import_enabled,
+                                "Register soundpad:// handler",
+                            )
+                            .changed()
+                            && st.web_import_enabled
+                        {
+                            webimport::register_protocol();
+                        }
                     });
                     ui.add_space(8.0);
                     ui.separator();
@@ -2234,11 +2442,7 @@ fn device_combo(ui: &mut egui::Ui, label: &str, value: &mut Option<String>, opti
 }
 
 fn media_filter() -> Vec<&'static str> {
-    vec![
-        "mp3", "wav", "flac", "ogg", "opus", "m4a", "aac", "wma", "aiff", "aif", "m4b",
-        "mp4", "mkv", "webm", "mov", "avi", "wmv", "m4v", "ts", "flv", "mp2", "mp1", "ac3",
-        "amr", "spx", "caf", "3gp",
-    ]
+    media::EXTENSIONS.to_vec()
 }
 
 fn truncate(text: &str, max: usize) -> String {
